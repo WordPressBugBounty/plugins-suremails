@@ -208,6 +208,9 @@ body.suremails-onboarding-page #wpadminbar {
 :is(#suremails-root-app, #suremails-admin-notice) .-bottom-px{
   bottom: -1px;
 }
+:is(#suremails-root-app, #suremails-admin-notice) .-top-2\.5{
+  top: -0.625rem;
+}
 :is(#suremails-root-app, #suremails-admin-notice) .bottom-0{
   bottom: 0px;
 }
@@ -696,6 +699,9 @@ body.suremails-onboarding-page #wpadminbar {
 }
 :is(#suremails-root-app, #suremails-admin-notice) .h-4{
   height: 1rem;
+}
+:is(#suremails-root-app, #suremails-admin-notice) .h-40{
+  height: 10rem;
 }
 :is(#suremails-root-app, #suremails-admin-notice) .h-5{
   height: 1.25rem;
@@ -2311,6 +2317,9 @@ body.suremails-onboarding-page #wpadminbar {
 :is(#suremails-root-app, #suremails-admin-notice) .pt-3{
   padding-top: 0.75rem;
 }
+:is(#suremails-root-app, #suremails-admin-notice) .pt-4{
+  padding-top: 1rem;
+}
 :is(#suremails-root-app, #suremails-admin-notice) .pt-5{
   padding-top: 1.25rem;
 }
@@ -2789,6 +2798,10 @@ body.suremails-onboarding-page #wpadminbar {
 :is(#suremails-root-app, #suremails-admin-notice) .ring-background-inverse{
   --tw-ring-opacity: 1;
   --tw-ring-color: rgb(17 24 39 / var(--tw-ring-opacity, 1));
+}
+:is(#suremails-root-app, #suremails-admin-notice) .ring-border-interactive{
+  --tw-ring-opacity: 1;
+  --tw-ring-color: rgb(13 126 232 / var(--tw-ring-opacity, 1));
 }
 :is(#suremails-root-app, #suremails-admin-notice) .ring-border-subtle{
   --tw-ring-opacity: 1;

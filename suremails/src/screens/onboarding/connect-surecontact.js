@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { Button, Input, Label, Text, toast } from '@bsf/force-ui';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { useQuery } from '@tanstack/react-query';
 import {
 	ArrowLeft,
@@ -12,7 +12,15 @@ import {
 import { useOnboardingNavigation, useFormValidation } from './hooks';
 import { useOnboardingState } from './onboarding-state';
 import { Header, Divider } from './components';
-import { provisionSureContact } from '@api/surecontact';
+import { provisionSureContact, getSureContactPlans } from '@api/surecontact';
+import { resolveCheckoutUrl } from '@components/surecontact-upgrade-modal';
+import {
+	getPlanCtaLabel,
+	openPendingTab,
+	sendTabToCheckout,
+	useOnboardingPlans,
+	FREE_PLAN_ID,
+} from './smtp-plans';
 import { testAndSaveEmailConnection, fetchSettings } from '@api/connections';
 import { get_auth_url } from '@api/auth';
 import { z } from 'zod';
@@ -29,9 +37,57 @@ export const validationSchema = z.object( {
 
 const ConnectSureContact = () => {
 	const [
-		{ sureContact = {}, connectionFormData = {}, connection },
+		{
+			sureContact = {},
+			connectionFormData = {},
+			connection,
+			sureContactPlan,
+		},
 		setState,
 	] = useOnboardingState();
+
+	const { plans, lifetimePlans } = useOnboardingPlans();
+	const selectedPaidPlan = [ ...plans, ...lifetimePlans ].find(
+		( plan ) => plan.id === sureContactPlan
+	);
+	// Decide from the saved id, not the loaded plan list: after the OAuth
+	// redirect (a full reload) the list is still loading when the exchange runs.
+	const wantsPaidPlan =
+		Boolean( sureContactPlan ) && sureContactPlan !== FREE_PLAN_ID;
+
+	// Checkout must use the links returned for the new connection: they carry
+	// the account's organization, so the purchase attaches to it. The public
+	// links don't, and SureContact can't place such a purchase.
+	const openPlanCheckout = async ( tab, connectionId ) => {
+		if ( ! wantsPaidPlan ) {
+			tab?.close();
+			return;
+		}
+
+		let url = '';
+		try {
+			const data = connectionId
+				? await getSureContactPlans( connectionId )
+				: null;
+			const plan = [
+				...( data?.plans ?? [] ),
+				...( data?.credits?.items ?? [] ),
+			].find( ( item ) => item.id === sureContactPlan );
+			url = plan
+				? resolveCheckoutUrl(
+						plan,
+						window?.suremails?.surecontactBillingUrl
+				  )
+				: '';
+		} catch ( error ) {
+			url = '';
+		}
+
+		sendTabToCheckout(
+			tab,
+			url || window?.suremails?.surecontactBillingUrl || ''
+		);
+	};
 	const { navigateToNextRoute, navigateToPreviousRoute } =
 		useOnboardingNavigation();
 
@@ -65,6 +121,11 @@ const ConnectSureContact = () => {
 	const [ isCreating, setIsCreating ] = useState( false );
 	const [ isRedirecting, setIsRedirecting ] = useState( false );
 	const [ isExchanging, setIsExchanging ] = useState( false );
+	// Set after the OAuth return when a paid plan was picked. That return has
+	// no click, so the browser would block a new tab; the user opens checkout
+	// from a button instead.
+	const [ checkoutConnection, setCheckoutConnection ] = useState( null );
+	const [ isOpeningCheckout, setIsOpeningCheckout ] = useState( false );
 	const formRef = useRef( null );
 
 	const { onBlurValidation, validateForm } = useFormValidation(
@@ -139,7 +200,11 @@ const ConnectSureContact = () => {
 							oauth_state: undefined,
 						},
 					} ) );
-					navigateToNextRoute();
+					if ( wantsPaidPlan ) {
+						setCheckoutConnection( response.connection ?? {} );
+					} else {
+						navigateToNextRoute();
+					}
 				} else {
 					toast.error(
 						__( 'Could not connect SureContact.', 'suremails' ),
@@ -177,6 +242,8 @@ const ConnectSureContact = () => {
 		persistFormToOnboarding();
 		setIsCreating( true );
 
+		const checkoutTab = wantsPaidPlan ? openPendingTab() : null;
+
 		try {
 			const response = await provisionSureContact( {
 				name: formData.name.trim(),
@@ -196,8 +263,10 @@ const ConnectSureContact = () => {
 					connectionSaved: SURECONTACT_KEY,
 					sureContactConnection: response.connection ?? null,
 				} ) );
+				await openPlanCheckout( checkoutTab, response.connection?.id );
 				navigateToNextRoute();
 			} else {
+				checkoutTab?.close();
 				toast.error(
 					__( 'Could not connect SureContact.', 'suremails' ),
 					{
@@ -209,6 +278,7 @@ const ConnectSureContact = () => {
 				);
 			}
 		} catch ( error ) {
+			checkoutTab?.close();
 			toast.error( __( 'Could not connect SureContact.', 'suremails' ), {
 				description:
 					error?.message || __( 'Please try again.', 'suremails' ),
@@ -263,9 +333,26 @@ const ConnectSureContact = () => {
 
 	const isBusy = isCreating || isRedirecting || isExchanging;
 
-	// If an existing SureContact connection is already saved (returning to
-	// onboarding), show a brief confirmation and let the user move on.
-	if ( existingSureContact ) {
+	let submitLabel = wantsPaidPlan
+		? __( 'Create Account & Continue to Checkout', 'suremails' )
+		: __( 'Create Account and Connect', 'suremails' );
+	if ( isCreating || isExchanging ) {
+		submitLabel = __( 'Creating account…', 'suremails' );
+	}
+
+	const handleOpenCheckout = async () => {
+		const tab = openPendingTab();
+		setIsOpeningCheckout( true );
+		await openPlanCheckout( tab, checkoutConnection?.id );
+		setIsOpeningCheckout( false );
+		navigateToNextRoute();
+	};
+
+	const connectedAccount = checkoutConnection ?? existingSureContact;
+
+	// Connected via OAuth just now (checkout still to open), or an existing
+	// SureContact connection is already saved (returning to onboarding).
+	if ( connectedAccount ) {
 		return (
 			<form
 				className="space-y-6"
@@ -276,10 +363,17 @@ const ConnectSureContact = () => {
 			>
 				<Header
 					title={ __( 'SureContact is connected', 'suremails' ) }
-					description={ __(
-						'Only one SureContact connection is allowed per site. Continue to send a test email.',
-						'suremails'
-					) }
+					description={
+						checkoutConnection
+							? __(
+									'Your account is ready. Finish checkout in a new tab, then send a test email.',
+									'suremails'
+							  )
+							: __(
+									'Only one SureContact connection is allowed per site. Continue to send a test email.',
+									'suremails'
+							  )
+					}
 				/>
 
 				<div className="flex items-start gap-3 rounded-lg border border-solid border-border-subtle bg-background-primary p-5">
@@ -289,14 +383,18 @@ const ConnectSureContact = () => {
 					/>
 					<div className="space-y-1">
 						<Text as="p" size={ 14 } weight={ 600 } color="primary">
-							{ __(
-								'SureContact is already connected',
-								'suremails'
-							) }
+							{ checkoutConnection
+								? __( 'SureContact is connected', 'suremails' )
+								: __(
+										'SureContact is already connected',
+										'suremails'
+								  ) }
 						</Text>
-						<Text as="p" size={ 13 } color="secondary">
-							{ existingSureContact.from_email }
-						</Text>
+						{ connectedAccount.from_email && (
+							<Text as="p" size={ 13 } color="secondary">
+								{ connectedAccount.from_email }
+							</Text>
+						) }
 					</div>
 				</div>
 
@@ -311,14 +409,31 @@ const ConnectSureContact = () => {
 					>
 						{ __( 'Back', 'suremails' ) }
 					</Button>
-					<Button
-						icon={ <ArrowRight /> }
-						iconPosition="right"
-						onClick={ navigateToNextRoute }
-						type="button"
-					>
-						{ __( 'Continue', 'suremails' ) }
-					</Button>
+					{ checkoutConnection ? (
+						<Button
+							icon={
+								isOpeningCheckout ? (
+									<LoaderIcon className="animate-spin" />
+								) : null
+							}
+							onClick={ handleOpenCheckout }
+							disabled={ isOpeningCheckout }
+							type="button"
+						>
+							{ selectedPaidPlan
+								? getPlanCtaLabel( selectedPaidPlan )
+								: __( 'Continue to Checkout', 'suremails' ) }
+						</Button>
+					) : (
+						<Button
+							icon={ <ArrowRight /> }
+							iconPosition="right"
+							onClick={ navigateToNextRoute }
+							type="button"
+						>
+							{ __( 'Continue', 'suremails' ) }
+						</Button>
+					) }
 				</div>
 			</form>
 		);
@@ -417,10 +532,19 @@ const ConnectSureContact = () => {
 					strokeWidth={ 1.75 }
 				/>
 				<Text as="p" size={ 13 } color="primary">
-					{ __(
-						"You'll get 100 free emails on the Free plan. Upgrade anytime to keep sending.",
-						'suremails'
-					) }
+					{ selectedPaidPlan
+						? sprintf(
+								// translators: %s is the SMTP plan name.
+								__(
+									"Your account starts with 100 free emails. Once it's created, checkout for the %s plan opens in a new tab.",
+									'suremails'
+								),
+								selectedPaidPlan.name
+						  )
+						: __(
+								"You'll get 100 free emails on the Free plan. Upgrade anytime to keep sending.",
+								'suremails'
+						  ) }
 				</Text>
 			</div>
 
@@ -460,9 +584,7 @@ const ConnectSureContact = () => {
 					disabled={ isBusy }
 					type="button"
 				>
-					{ isCreating || isExchanging
-						? __( 'Creating account…', 'suremails' )
-						: __( 'Create Account and Connect', 'suremails' ) }
+					{ submitLabel }
 				</Button>
 			</div>
 		</form>

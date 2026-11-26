@@ -3,8 +3,9 @@
  * SureContactPlans class
  *
  * Proxies SureContact's public `/smtp-plans` pricing endpoint for the upgrade
- * modal. The plugin holds the connection's bearer token so the React UI can
- * fetch SMTP plans + email-credit packs without ever seeing the key. The
+ * modal and onboarding. The plugin holds the connection's bearer token so the
+ * React UI can fetch SMTP plans + email-credit packs without ever seeing the
+ * key; without a connection the public pricing is returned. The
  * payload (header, plans, credits) is forwarded as-is; checkout URLs are
  * resolved on the SureContact side.
  *
@@ -55,7 +56,7 @@ class SureContactPlans extends Api_Base {
 					'permission_callback' => [ $this, 'validate_permission' ],
 					'args'                => [
 						'connection_id' => [
-							'required' => true,
+							'required' => false,
 							'type'     => 'string',
 						],
 					],
@@ -72,37 +73,46 @@ class SureContactPlans extends Api_Base {
 	 */
 	public function plans( $request ) {
 		$connection_id = sanitize_text_field( (string) $request->get_param( 'connection_id' ) );
-		$settings      = Settings::instance()->get_settings();
-		$connection    = $settings['connections'][ $connection_id ] ?? null;
+		$api_key       = '';
 
-		if ( ! is_array( $connection ) || ( $connection['type'] ?? '' ) !== 'SURECONTACT' ) {
-			return new WP_REST_Response(
-				[
-					'success' => false,
-					'message' => __( 'SureContact connection not found.', 'suremails' ),
-				],
-				404
-			);
+		// Without a connection (onboarding, before the account exists) the public
+		// pricing is returned. Its checkout links carry no organization, so the
+		// UI only uses them for display and fetches again once connected.
+		if ( $connection_id !== '' ) {
+			$settings   = Settings::instance()->get_settings();
+			$connection = $settings['connections'][ $connection_id ] ?? null;
+
+			if ( ! is_array( $connection ) || ( $connection['type'] ?? '' ) !== 'SURECONTACT' ) {
+				return new WP_REST_Response(
+					[
+						'success' => false,
+						'message' => __( 'SureContact connection not found.', 'suremails' ),
+					],
+					404
+				);
+			}
+
+			$api_key = (string) ( $connection['api_key'] ?? '' );
+			if ( $api_key === '' ) {
+				return new WP_REST_Response(
+					[
+						'success' => false,
+						'message' => __( 'No API key on file for this SureContact connection.', 'suremails' ),
+					],
+					400
+				);
+			}
 		}
 
-		$api_key = (string) ( $connection['api_key'] ?? '' );
-		if ( $api_key === '' ) {
-			return new WP_REST_Response(
-				[
-					'success' => false,
-					'message' => __( 'No API key on file for this SureContact connection.', 'suremails' ),
-				],
-				400
-			);
+		$headers = [ 'Accept' => 'application/json' ];
+		if ( $api_key !== '' ) {
+			$headers['Authorization'] = 'Bearer ' . $api_key;
 		}
 
 		$response = wp_remote_get(
 			rtrim( SurecontactHandler::api_base(), '/' ) . '/smtp-plans',
 			[
-				'headers' => [
-					'Accept'        => 'application/json',
-					'Authorization' => 'Bearer ' . $api_key,
-				],
+				'headers' => $headers,
 				'timeout' => 15,
 			]
 		);

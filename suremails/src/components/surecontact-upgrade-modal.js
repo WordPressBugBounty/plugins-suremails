@@ -21,7 +21,7 @@ import {
  * @param {string} billingUrl Fallback billing URL.
  * @return {string}           The URL to open, or an empty string.
  */
-const resolveCheckoutUrl = ( item, billingUrl ) =>
+export const resolveCheckoutUrl = ( item, billingUrl ) =>
 	item?.full_checkout_url || billingUrl || '';
 
 /**

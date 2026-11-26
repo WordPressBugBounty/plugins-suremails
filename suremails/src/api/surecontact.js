@@ -159,21 +159,20 @@ export const getSureContactStatus = async ( connectionId ) => {
  *
  * Proxies SureContact's `/smtp-plans` pricing endpoint through the plugin so the
  * bearer key stays server-side. Returns the payload as-is — { success, header,
- * plans, credits } — which the modal consumes directly.
+ * plans, credits } - which the modal consumes directly. Without a connection the
+ * public pricing is returned; its checkout links aren't tied to an account.
  *
- * @param {string} connectionId The local connection ID.
- * @return {Promise<Object>}    { success, header, plans, credits }
+ * @param {string} [connectionId] The local connection ID.
+ * @return {Promise<Object>}      { success, header, plans, credits }
  */
 export const getSureContactPlans = async ( connectionId ) => {
-	if ( ! connectionId ) {
-		throw new Error( __( 'Missing connection identifier.', 'suremails' ) );
-	}
+	const query = connectionId
+		? `?connection_id=${ encodeURIComponent( connectionId ) }`
+		: '';
 
 	try {
 		return await apiFetch( {
-			path: `/suremails/v1/surecontact/plans?connection_id=${ encodeURIComponent(
-				connectionId
-			) }`,
+			path: `/suremails/v1/surecontact/plans${ query }`,
 			method: 'GET',
 			headers: {
 				'X-WP-Nonce': suremails.nonce,

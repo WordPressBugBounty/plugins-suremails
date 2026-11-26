@@ -1,6 +1,7 @@
 import { useRef, useEffect, useMemo, useCallback } from '@wordpress/element';
-import { Badge, Button, Skeleton, Text, toast } from '@bsf/force-ui';
+import { Button, Skeleton, Text, toast } from '@bsf/force-ui';
 import { __, sprintf } from '@wordpress/i18n';
+import { useQuery } from '@tanstack/react-query';
 import useProviders, {
 	SURECONTACT_KEY,
 } from '@screens/connections/use-dynamic-providers';
@@ -11,9 +12,15 @@ import {
 	useFormValidation,
 	useOnboardingNavigation,
 } from './hooks';
-import { Header, Divider } from './components';
+import { Header, Divider, SmtpPlanPicker } from './components';
+import {
+	FREE_PLAN_ID,
+	getPlanCtaLabel,
+	useOnboardingPlans,
+} from './smtp-plans';
 import ExtendedDynamicForm from '@screens/connections/extended-dynamic-form';
-import { testAndSaveEmailConnection } from '@api/connections';
+import { testAndSaveEmailConnection, fetchSettings } from '@api/connections';
+import { resolveCheckoutUrl } from '@components/surecontact-upgrade-modal';
 import { SureContactIcon as SureContactSvg } from '@assets/icons';
 import {
 	CheckSquare,
@@ -38,7 +45,7 @@ const useSelectedConnection = () => {
 	return providers.find( ( provider ) => provider.value === connection );
 };
 
-const SureContactCard = ( { isSelected, onSelect } ) => {
+const SureContactCard = ( { isSelected, onSelect, children } ) => {
 	const features = [
 		{
 			icon: ShieldCheck,
@@ -58,83 +65,90 @@ const SureContactCard = ( { isSelected, onSelect } ) => {
 	const Indicator = isSelected ? CheckSquare : Square;
 
 	return (
-		<button
-			type="button"
-			onClick={ () => onSelect( SURECONTACT_KEY ) }
-			aria-pressed={ isSelected }
+		<div
 			className={ cn(
-				'w-full text-left rounded-lg border border-solid p-4 transition-all cursor-pointer',
+				'rounded-lg border border-solid overflow-hidden transition-all',
 				isSelected
-					? 'border-border-interactive bg-alert-background-info'
-					: 'border-border-subtle bg-background-primary hover:border-border-strong'
+					? 'border-border-interactive'
+					: 'border-border-subtle hover:border-border-strong'
 			) }
 		>
-			<div className="flex items-start gap-3">
-				<SureContactLogo />
-				<div className="flex-1 min-w-0 space-y-2">
-					<div className="flex items-center gap-2 flex-wrap">
-						<Text
-							as="span"
-							size={ 15 }
-							weight={ 600 }
-							color="primary"
-						>
-							{ __( 'SureContact SMTP', 'suremails' ) }
-						</Text>
-						<Text
-							as="span"
-							size={ 12 }
-							weight={ 500 }
-							className="text-support-info"
-						>
-							{ __( 'Recommended', 'suremails' ) }
-						</Text>
-						<Badge
-							label={ __( '100 Free Emails', 'suremails' ) }
-							size="xs"
-							type="pill"
-							variant="green"
-						/>
-					</div>
-					<Text
-						as="p"
-						size={ 13 }
-						color="secondary"
-						className="leading-relaxed"
-					>
-						{ __(
-							'Start sending in one click no API keys, no DNS. Includes delivery reports, bounce tracking, and a WordPress-native dashboard.',
-							'suremails'
-						) }
-					</Text>
-					<div className="flex items-center gap-4 flex-wrap">
-						{ features.map( ( { icon: Icon, label } ) => (
-							<div
-								key={ label }
-								className="flex items-center gap-1.5"
+			<button
+				type="button"
+				onClick={ () => onSelect( SURECONTACT_KEY ) }
+				aria-pressed={ isSelected }
+				className="w-full text-left border-0 p-4 cursor-pointer bg-background-primary"
+			>
+				<div className="flex items-start gap-3">
+					<SureContactLogo />
+					<div className="flex-1 min-w-0 space-y-2">
+						<div className="flex items-center gap-2 flex-wrap">
+							<Text
+								as="span"
+								size={ 15 }
+								weight={ 600 }
+								color="primary"
 							>
-								<Icon
-									className="size-3.5 text-icon-secondary"
-									strokeWidth={ 1.75 }
-								/>
-								<Text as="span" size={ 12 } color="secondary">
-									{ label }
-								</Text>
-							</div>
-						) ) }
+								{ __( 'Inbuilt SMTP', 'suremails' ) }
+							</Text>
+							<Text
+								as="span"
+								size={ 12 }
+								weight={ 500 }
+								className="text-support-info"
+							>
+								{ __( 'Recommended', 'suremails' ) }
+							</Text>
+						</div>
+						<Text
+							as="p"
+							size={ 13 }
+							color="secondary"
+							className="leading-relaxed"
+						>
+							{ __(
+								'Go live in one click - no API keys, no DNS. Delivery reports, bounce tracking and a WordPress-native dashboard come with every plan.',
+								'suremails'
+							) }
+						</Text>
+						<div className="flex items-center gap-4 flex-wrap">
+							{ features.map( ( { icon: Icon, label } ) => (
+								<div
+									key={ label }
+									className="flex items-center gap-1.5"
+								>
+									<Icon
+										className="size-3.5 text-icon-secondary"
+										strokeWidth={ 1.75 }
+									/>
+									<Text
+										as="span"
+										size={ 12 }
+										color="secondary"
+									>
+										{ label }
+									</Text>
+								</div>
+							) ) }
+						</div>
 					</div>
+					<Indicator
+						className={ cn(
+							'size-5 shrink-0',
+							isSelected
+								? 'text-icon-interactive'
+								: 'text-icon-tertiary'
+						) }
+						strokeWidth={ 1.75 }
+					/>
 				</div>
-				<Indicator
-					className={ cn(
-						'size-5 shrink-0',
-						isSelected
-							? 'text-icon-interactive'
-							: 'text-icon-tertiary'
-					) }
-					strokeWidth={ 1.75 }
-				/>
-			</div>
-		</button>
+			</button>
+			{ isSelected && children && (
+				<div className="border-0 border-t border-solid border-border-subtle bg-background-secondary p-4">
+					{ children }
+				</div>
+			) }
+		</div>
 	);
 };
 
@@ -240,7 +254,7 @@ const OtherProvidersCard = ( {
 				className="w-full flex items-center justify-between gap-3 p-4 bg-transparent border-0 cursor-pointer"
 			>
 				<Text as="span" size={ 14 } weight={ 500 } color="primary">
-					{ __( 'Or use a different provider', 'suremails' ) }
+					{ __( 'Or connect your own provider', 'suremails' ) }
 				</Text>
 				<span className="flex items-center gap-3 min-w-0">
 					{ ! isOpen && !! previewProviders.length && (
@@ -352,6 +366,7 @@ const ConnectionProviders = () => {
 			connectionSaved,
 			connectionErrors = {},
 			otherProvidersOpen = false,
+			sureContactPlan,
 		},
 		setState,
 	] = useOnboardingState();
@@ -374,6 +389,52 @@ const ConnectionProviders = () => {
 
 	const isSureContactSelected = connection === SURECONTACT_KEY;
 	const showInlineForm = !! connection && connection !== SURECONTACT_KEY;
+
+	const { data: settings } = useQuery( {
+		queryKey: [ 'settings' ],
+		queryFn: fetchSettings,
+		select: ( data ) => data?.data || {},
+		refetchOnMount: false,
+		refetchOnWindowFocus: false,
+	} );
+	const existingSureContactId = settings?.connections
+		? Object.values( settings.connections ).find(
+				( c ) => c?.type === SURECONTACT_KEY
+		  )?.id
+		: undefined;
+
+	// Once connected, plans carry checkout links tied to this site's account.
+	const {
+		plans,
+		lifetimePlans,
+		isLoading: isPlansLoading,
+	} = useOnboardingPlans( existingSureContactId );
+	const recommendedPlanId = (
+		plans.find( ( plan ) => plan.recommended ) ?? plans[ 0 ]
+	)?.id;
+	const selectedPlan =
+		[ ...plans, ...lifetimePlans ].find(
+			( plan ) => plan.id === sureContactPlan
+		) ?? plans.find( ( plan ) => plan.id === recommendedPlanId );
+	// Free has no card - it's the "Start with 100 free emails" link. If plans
+	// can't load, the step falls back to the plain free path.
+	const isPaidPlanSelected =
+		isSureContactSelected && ! isPlansLoading && Boolean( selectedPlan );
+
+	useEffect( () => {
+		if ( ! sureContactPlan && ! isPlansLoading && recommendedPlanId ) {
+			setState( { sureContactPlan: recommendedPlanId } );
+		}
+	}, [ sureContactPlan, isPlansLoading, recommendedPlanId ] );
+
+	const handleSelectPlan = ( planId ) => {
+		setState( { sureContactPlan: planId } );
+	};
+
+	const handleStartFree = () => {
+		setState( { sureContactPlan: FREE_PLAN_ID } );
+		navigateToNextRoute();
+	};
 
 	const handleSelectSureContact = () => {
 		setState( {
@@ -506,6 +567,24 @@ const ConnectionProviders = () => {
 		}
 
 		if ( connection === SURECONTACT_KEY ) {
+			// The saved id may be "free" from an earlier visit while a paid
+			// card shows selected; save what the user is continuing with.
+			setState( {
+				sureContactPlan: isPaidPlanSelected
+					? selectedPlan.id
+					: FREE_PLAN_ID,
+			} );
+			// Already connected: checkout can open right away. Otherwise the
+			// Connect step creates the account first, then opens checkout.
+			if ( isPaidPlanSelected && existingSureContactId ) {
+				const url = resolveCheckoutUrl(
+					selectedPlan,
+					window?.suremails?.surecontactBillingUrl
+				);
+				if ( url ) {
+					window.open( url, '_blank', 'noopener,noreferrer' );
+				}
+			}
 			navigateToNextRoute();
 			return;
 		}
@@ -546,7 +625,7 @@ const ConnectionProviders = () => {
 					<Header
 						title={ __( 'Pick a sending provider', 'suremails' ) }
 						description={ __(
-							"We recommend SureContact SMTP it's free, zero-config, and built for WordPress. You can switch anytime.",
+							'We recommend SureContact SMTP - built for WordPress, no API keys or DNS to set up. You can switch providers anytime.',
 							'suremails'
 						) }
 					/>
@@ -558,7 +637,15 @@ const ConnectionProviders = () => {
 							<SureContactCard
 								isSelected={ isSureContactSelected }
 								onSelect={ handleSelectSureContact }
-							/>
+							>
+								<SmtpPlanPicker
+									plans={ plans }
+									lifetimePlans={ lifetimePlans }
+									selectedId={ selectedPlan?.id }
+									onSelect={ handleSelectPlan }
+									isLoading={ isPlansLoading }
+								/>
+							</SureContactCard>
 							<OtherProvidersCard
 								isOpen={ otherProvidersOpen }
 								onToggle={ handleToggleOtherProviders }
@@ -582,17 +669,31 @@ const ConnectionProviders = () => {
 				>
 					{ __( 'Back', 'suremails' ) }
 				</Button>
-				<Button
-					icon={ <ChevronRight /> }
-					iconPosition="right"
-					onClick={ handleContinue }
-					disabled={ ! connection }
-					type="button"
-				>
-					{ showInlineForm
-						? __( 'Save & Continue', 'suremails' )
-						: __( 'Continue Setup', 'suremails' ) }
-				</Button>
+				<div className="flex items-center gap-4">
+					{ isPaidPlanSelected && (
+						<button
+							type="button"
+							onClick={ handleStartFree }
+							className="bg-transparent border-0 p-0 cursor-pointer text-sm font-semibold text-text-primary underline underline-offset-2 hover:text-text-secondary"
+						>
+							{ __( 'Start with 100 free emails', 'suremails' ) }
+						</button>
+					) }
+					<Button
+						icon={ isPaidPlanSelected ? null : <ChevronRight /> }
+						iconPosition="right"
+						onClick={ handleContinue }
+						disabled={ ! connection }
+						type="button"
+					>
+						{ showInlineForm &&
+							__( 'Save & Continue', 'suremails' ) }
+						{ ! showInlineForm &&
+							( isPaidPlanSelected
+								? getPlanCtaLabel( selectedPlan )
+								: __( 'Continue Setup', 'suremails' ) ) }
+					</Button>
+				</div>
 			</div>
 		</form>
 	);

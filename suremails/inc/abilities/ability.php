@@ -340,7 +340,8 @@ class Ability {
 							break;
 						case 'string':
 						default:
-							$data[ $field_name ] = sanitize_text_field( $value );
+							// Passwords may contain characters sanitize_text_field() would alter (%XX, <, repeated spaces).
+							$data[ $field_name ] = isset( $rules['sanitize'] ) && false === $rules['sanitize'] ? ( is_scalar( $value ) ? trim( (string) $value ) : '' ) : sanitize_text_field( $value );
 							break;
 					}
 				} else {

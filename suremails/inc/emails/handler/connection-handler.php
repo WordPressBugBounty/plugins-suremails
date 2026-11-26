@@ -47,7 +47,7 @@ interface ConnectionHandler {
 	 *     'provider_type' => (string) e.g. 'free', 'soon', or 'paid'
 	 * ]
 	 *
-	 * @return array{title: string, description: string, fields: array<string, array{required?: bool, datatype?: string, help_text?: string, label?: string, input_type?: string, placeholder?: string, encrypt?: bool, default?: bool|string|array{label: string, value: string}, depends_on?: array<int, string>, options?: array<string, string>|array<int, array{value: string, label: string}>, read_only?: bool, copy_button?: bool, class_name?: string, button_text?: string, alt_button_text?: string, on_click?: array{params: array<int|string, string>}, size?: string}>, display_name?: string, icon?: string, provider_type: string, field_sequence?: array<int, string>, provider_sequence?: int}
+	 * @return array{title: string, description: string, fields: array<string, array{required?: bool, datatype?: string, help_text?: string, label?: string, input_type?: string, placeholder?: string, encrypt?: bool, sanitize?: bool, default?: bool|string|array{label: string, value: string}, depends_on?: array<int, string>, options?: array<string, string>|array<int, array{value: string, label: string}>, read_only?: bool, copy_button?: bool, class_name?: string, button_text?: string, alt_button_text?: string, on_click?: array{params: array<int|string, string>}, size?: string}>, display_name?: string, icon?: string, provider_type: string, field_sequence?: array<int, string>, provider_sequence?: int}
 	 */
 	public static function get_options();
 }

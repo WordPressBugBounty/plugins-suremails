@@ -5,7 +5,7 @@ Tags: smtp, email, gmail smtp, outlook, email logs
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.0.4
+Stable tag: 2.0.5
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -245,6 +245,10 @@ You can report the issue through our [Bug Bounty Program](https://brainstormforc
 5. Email Logs – Monitor your email activity with detailed logs to track successful, failed, in progress, and blocked emails easily.
 
 == Changelog ==
+
+v2.0.5 - 26-November-2026
+- New: Onboarding - Added SureContact SMTP plans with live pricing to the sending provider step.
+- Fix: SMTP passwords with special characters were failing to authenticate.
 
 v2.0.4 - 17-November-2026
 - New: Added an Add-ons menu to explore SureContact SMTP plans.

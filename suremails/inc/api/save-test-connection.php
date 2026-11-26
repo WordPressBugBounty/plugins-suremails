@@ -550,7 +550,8 @@ class SaveTestConnection extends Api_Base {
 						break;
 					case 'string':
 					default:
-						$data[ $field ] = sanitize_text_field( (string) $value );
+						// Passwords may contain characters sanitize_text_field() would alter (%XX, <, repeated spaces).
+						$data[ $field ] = isset( $rules['sanitize'] ) && false === $rules['sanitize'] ? trim( (string) $value ) : sanitize_text_field( (string) $value );
 						break;
 				}
 			} else {
